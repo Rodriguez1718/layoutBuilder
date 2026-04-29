@@ -55,6 +55,11 @@ import '../styles/layout-builder.css';
                 <select class="preview-group-select" data-preview-id="1">
                   <option value="">No Group</option>
                 </select>
+                <button class="preview-merge" data-preview-id="1" title="Merge selected sections">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+                    <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
+                  </svg>
+                </button>
                 <button class="preview-delete" data-preview-id="1" title="Delete preview">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" width="14" height="14">
                     <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -90,6 +95,52 @@ import '../styles/layout-builder.css';
         <div class="modal-grid" id="modalGrid"></div>
       </div>
     </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div class="modal-overlay" id="deleteModal">
+      <div class="modal modal-small">
+        <div class="modal-header">
+          <h2 class="modal-title">Delete Preview</h2>
+          <button class="modal-close" id="deleteModalClose">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" width="20" height="20">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p id="deleteModalMessage">Are you sure you want to delete this preview?</p>
+        </div>
+        <div class="modal-footer">
+          <button class="modal-btn modal-btn-cancel" id="deleteModalCancel">Cancel</button>
+          <button class="modal-btn modal-btn-delete" id="deleteModalConfirm">Delete</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Create Group Modal -->
+    <div class="modal-overlay" id="createGroupModal">
+      <div class="modal modal-small">
+        <div class="modal-header">
+          <h2 class="modal-title">Create Group</h2>
+          <button class="modal-close" id="createGroupModalClose">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" width="20" height="20">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <label for="groupNameInput" class="modal-label">Group Name</label>
+          <input type="text" id="groupNameInput" class="modal-input" placeholder="Enter group name..." />
+        </div>
+        <div class="modal-footer">
+          <button class="modal-btn modal-btn-cancel" id="createGroupModalCancel">Cancel</button>
+          <button class="modal-btn modal-btn-primary" id="createGroupModalConfirm">Create</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
 
     <script>
       import { init } from '../scripts/layout-builder';

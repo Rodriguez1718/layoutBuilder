@@ -9,6 +9,8 @@ let dragged: HTMLElement | null = null;
 let previewCount = 1;
 let activePreviewId = '1';
 let groups: string[] = [];
+let deleteCallback: (() => void) | null = null;
+let createGroupCallback: ((name: string) => void) | null = null;
 
 // Load groups from localStorage
 const storedGroups = localStorage.getItem('previewGroups');
@@ -18,6 +20,76 @@ if (storedGroups) {
   } catch (e) {
     console.error('Failed to load groups', e);
   }
+}
+
+// ─── Toast notifications ───────────────────────────────────────────
+export function showToast(message: string, type: 'success' | 'info' | 'error' = 'success'): void {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  
+  const icon = type === 'success' 
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" width="18" height="18"><polyline points="20 6 9 17 4 12"/></svg>'
+    : type === 'error'
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" width="18" height="18"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" width="18" height="18"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>';
+  
+  toast.innerHTML = `
+    ${icon}
+    <span>${message}</span>
+  `;
+  
+  container.appendChild(toast);
+  
+  // Trigger animation
+  setTimeout(() => toast.classList.add('show'), 10);
+  
+  // Auto remove after 3s
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 300);
+  }, 3000);
+}
+
+// ─── Delete confirmation ───────────────────────────────────────────
+export function showDeleteConfirmation(message: string, onConfirm: () => void): void {
+  const modal = document.getElementById('deleteModal');
+  const messageEl = document.getElementById('deleteModalMessage');
+  
+  if (!modal || !messageEl) return;
+  
+  messageEl.textContent = message;
+  deleteCallback = onConfirm;
+  modal.classList.add('open');
+}
+
+export function hideDeleteConfirmation(): void {
+  const modal = document.getElementById('deleteModal');
+  if (modal) modal.classList.remove('open');
+  deleteCallback = null;
+}
+
+// ─── Create group modal ────────────────────────────────────────────
+export function showCreateGroupModal(onConfirm: (name: string) => void): void {
+  const modal = document.getElementById('createGroupModal');
+  const input = document.getElementById('groupNameInput') as HTMLInputElement;
+  
+  if (!modal || !input) return;
+  
+  input.value = '';
+  createGroupCallback = onConfirm;
+  modal.classList.add('open');
+  
+  // Focus input after modal opens
+  setTimeout(() => input.focus(), 100);
+}
+
+export function hideCreateGroupModal(): void {
+  const modal = document.getElementById('createGroupModal');
+  if (modal) modal.classList.remove('open');
+  createGroupCallback = null;
 }
 
 // ─── Helpers ───────────────────────────────────────────────────────
@@ -257,23 +329,44 @@ export function initSection(sec: HTMLElement): void {
   });
   sec.addEventListener('dragend', () => {
     sec.classList.remove('dragging');
-    document.querySelectorAll('.section').forEach(s => s.classList.remove('drag-over'));
+    document.querySelectorAll('.section').forEach(s => {
+      s.classList.remove('drag-over');
+    });
   });
   sec.addEventListener('dragover', (e: DragEvent) => {
     e.preventDefault();
+    if (!dragged || dragged === sec) return;
     if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    
+    // Clear all drag-over states
+    document.querySelectorAll('.section').forEach(s => {
+      s.classList.remove('drag-over');
+    });
+    
+    // Add drag-over to current section
     sec.classList.add('drag-over');
   });
-  sec.addEventListener('dragleave', () => sec.classList.remove('drag-over'));
+  sec.addEventListener('dragleave', () => {
+    sec.classList.remove('drag-over');
+  });
   sec.addEventListener('drop', (e: DragEvent) => {
     e.stopPropagation();
     sec.classList.remove('drag-over');
     if (!dragged || dragged === sec) return;
-    const preview = document.getElementById('preview');
-    if (!preview) return;
-    const all = [...preview.querySelectorAll<HTMLElement>('.section')];
-    if (all.indexOf(dragged) < all.indexOf(sec)) sec.after(dragged);
-    else sec.before(dragged);
+    
+    // Determine drop position based on mouse Y position
+    const rect = sec.getBoundingClientRect();
+    const midpoint = rect.top + rect.height / 2;
+    const isTop = e.clientY < midpoint;
+    
+    if (isTop) {
+      sec.before(dragged);
+    } else {
+      sec.after(dragged);
+    }
+    
+    saveAllPreviews();
+    showToast('Section reordered', 'info');
   });
 }
 
@@ -348,6 +441,7 @@ export function addSection(labelText: string): void {
   const sec = createSectionElement(labelText, nextColor());
   previewContent.appendChild(sec);
   saveAllPreviews();
+  showToast(`Section "${labelText}" added`);
 }
 
 // ─── Paste section ─────────────────────────────────────────────────
@@ -393,6 +487,11 @@ export function addPreview(): void {
           <option value="">No Group</option>
           ${groups.map(g => `<option value="${g}">${g}</option>`).join('')}
         </select>
+        <button class="preview-merge" data-preview-id="${previewCount}" title="Merge selected sections">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+            <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
+          </svg>
+        </button>
         <button class="preview-delete" data-preview-id="${previewCount}" title="Delete preview">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" width="14" height="14">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -417,6 +516,7 @@ export function addPreview(): void {
   attachPreviewHandlers(preview);
   updateActivePreview();
   saveAllPreviews();
+  showToast(`Preview ${previewCount} created`);
 }
 
 // ─── Save/Load previews ────────────────────────────────────────────
@@ -475,6 +575,11 @@ export function loadAllPreviews(): void {
               <option value="">No Group</option>
               ${groups.map(g => `<option value="${g}" ${g === data.group ? 'selected' : ''}>${g}</option>`).join('')}
             </select>
+            <button class="preview-merge" data-preview-id="${data.previewId}" title="Merge selected sections">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+                <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
+              </svg>
+            </button>
             <button class="preview-delete" data-preview-id="${data.previewId}" title="Delete preview">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" width="14" height="14">
                 <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -519,14 +624,32 @@ export function attachPreviewHandlers(preview: HTMLElement): void {
   
   // Delete button
   const delBtn = preview.querySelector('.preview-delete');
-  delBtn?.addEventListener('click', () => {
-    preview.remove();
-    const remaining = document.querySelectorAll('.preview');
-    if (remaining.length > 0) {
-      activePreviewId = (remaining[0] as HTMLElement).dataset.previewId || '1';
-      updateActivePreview();
-    }
-    renderGroups();
+  delBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const nameInput = preview.querySelector('.preview-title') as HTMLInputElement;
+    const previewName = nameInput?.value || 'this preview';
+    
+    showDeleteConfirmation(
+      `Are you sure you want to delete "${previewName}"? This action cannot be undone.`,
+      () => {
+        preview.remove();
+        const remaining = document.querySelectorAll('.preview');
+        if (remaining.length > 0) {
+          activePreviewId = (remaining[0] as HTMLElement).dataset.previewId || '1';
+          updateActivePreview();
+        }
+        renderGroups();
+        saveAllPreviews();
+        hideDeleteConfirmation();
+        showToast(`Preview "${previewName}" deleted`, 'info');
+      }
+    );
+  });
+
+  // Merge button
+  const mergeBtn = preview.querySelector('.preview-merge');
+  mergeBtn?.addEventListener('click', () => {
+    toggleMergeMode(preview);
   });
 
   // Click to set active
@@ -537,7 +660,18 @@ export function attachPreviewHandlers(preview: HTMLElement): void {
 
   // Group select change
   const groupSelect = preview.querySelector('.preview-group-select');
-  groupSelect?.addEventListener('change', () => {
+  groupSelect?.addEventListener('change', (e) => {
+    const select = e.target as HTMLSelectElement;
+    const groupName = select.value;
+    const nameInput = preview.querySelector('.preview-title') as HTMLInputElement;
+    const previewName = nameInput?.value || 'Preview';
+    
+    if (groupName) {
+      showToast(`"${previewName}" moved to group "${groupName}"`);
+    } else {
+      showToast(`"${previewName}" removed from group`, 'info');
+    }
+    
     renderGroups();
     saveAllPreviews();
   });
@@ -547,6 +681,187 @@ export function attachPreviewHandlers(preview: HTMLElement): void {
   titleInput?.addEventListener('input', () => {
     saveAllPreviews();
   });
+}
+
+// ─── Merge sections ────────────────────────────────────────────────
+function attachMergeClickHandlers(previewContent: Element, previewHeader: Element, preview: HTMLElement): void {
+  const allSections = previewContent.querySelectorAll('.section');
+  allSections.forEach(sec => {
+    const section = sec as HTMLElement;
+    section.style.cursor = 'pointer';
+    section.classList.remove('selected-for-merge');
+    
+    // Remove old listeners by cloning
+    const newSection = section.cloneNode(true) as HTMLElement;
+    section.parentNode?.replaceChild(newSection, section);
+    
+    // Re-initialize section for drag/drop/edit
+    initSection(newSection);
+    
+    // Override cursor for merge mode
+    newSection.style.cursor = 'pointer';
+    
+    const clickHandler = (e: MouseEvent) => {
+      e.stopPropagation();
+      newSection.classList.toggle('selected-for-merge');
+      
+      // Check if we have 2+ selected sections
+      const selected = Array.from(previewContent.querySelectorAll('.section.selected-for-merge'));
+      if (selected.length >= 2) {
+        // Merge them
+        mergeSections(selected as HTMLElement[], previewContent as HTMLElement);
+        
+        // Re-attach handlers after merge
+        setTimeout(() => {
+          if (preview.classList.contains('merge-mode')) {
+            attachMergeClickHandlers(previewContent, previewHeader, preview);
+          }
+        }, 10);
+      }
+    };
+    
+    newSection.addEventListener('click', clickHandler);
+  });
+}
+
+export function toggleMergeMode(preview: HTMLElement): void {
+  const previewContent = preview.querySelector('.preview-content');
+  const previewHeader = preview.querySelector('.preview-header');
+  if (!previewContent || !previewHeader) return;
+
+  const isInMergeMode = preview.classList.contains('merge-mode');
+  const mergeBtn = preview.querySelector('.preview-merge') as HTMLElement;
+  
+  if (isInMergeMode) {
+    // Exit merge mode
+    preview.classList.remove('merge-mode');
+    
+    // Remove active state from button
+    if (mergeBtn) {
+      mergeBtn.classList.remove('active');
+    }
+    
+    // Remove merge mode tag
+    const tag = previewHeader.querySelector('.merge-mode-tag');
+    if (tag) tag.remove();
+    
+    // Reset all sections - clone to remove listeners and re-init
+    previewContent.querySelectorAll('.section').forEach(s => {
+      const section = s as HTMLElement;
+      section.classList.remove('selected-for-merge');
+      const newSection = section.cloneNode(true) as HTMLElement;
+      section.parentNode?.replaceChild(newSection, section);
+      initSection(newSection);
+    });
+  } else {
+    // Enter merge mode
+    preview.classList.add('merge-mode');
+    
+    // Add active state to button
+    if (mergeBtn) {
+      mergeBtn.classList.add('active');
+    }
+    
+    // Add merge mode tag
+    const tag = document.createElement('div');
+    tag.className = 'merge-mode-tag';
+    tag.textContent = 'Merge Mode';
+    previewHeader.appendChild(tag);
+    
+    // Attach merge click handlers
+    attachMergeClickHandlers(previewContent, previewHeader, preview);
+  }
+}
+
+export function mergeSections(sections: HTMLElement[], container: HTMLElement): void {
+  if (sections.length < 2) return;
+  
+  // Create merged row container
+  const row = document.createElement('div');
+  row.className = 'section-row';
+  row.style.display = 'flex';
+  row.style.gap = '0';
+  row.style.position = 'relative';
+  row.style.borderBottom = '1px solid rgba(0,0,0,0.07)';
+  
+  // Insert row before first selected section
+  sections[0].before(row);
+  
+  // Move sections into row
+  sections.forEach(sec => {
+    sec.classList.remove('selected-for-merge');
+    sec.style.flex = '1';
+    sec.style.borderBottom = 'none';
+    sec.style.borderRight = '1px solid rgba(0,0,0,0.07)';
+    row.appendChild(sec);
+  });
+  
+  // Remove border from last section in row
+  const lastInRow = row.lastElementChild as HTMLElement;
+  if (lastInRow) lastInRow.style.borderRight = 'none';
+  
+  // Add unmerge button
+  const unmergeBtn = document.createElement('button');
+  unmergeBtn.className = 'unmerge-btn';
+  unmergeBtn.title = 'Unmerge sections';
+  unmergeBtn.innerHTML = `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+      <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+    </svg>
+  `;
+  unmergeBtn.style.position = 'absolute';
+  unmergeBtn.style.top = '12px';
+  unmergeBtn.style.right = '12px';
+  unmergeBtn.style.width = '32px';
+  unmergeBtn.style.height = '32px';
+  unmergeBtn.style.background = 'rgba(255,255,255,0.9)';
+  unmergeBtn.style.backdropFilter = 'blur(6px)';
+  unmergeBtn.style.border = '1.5px solid rgba(99,102,241,0.4)';
+  unmergeBtn.style.borderRadius = '6px';
+  unmergeBtn.style.cursor = 'pointer';
+  unmergeBtn.style.display = 'flex';
+  unmergeBtn.style.alignItems = 'center';
+  unmergeBtn.style.justifyContent = 'center';
+  unmergeBtn.style.color = '#6366F1';
+  unmergeBtn.style.transition = 'all 150ms';
+  unmergeBtn.style.zIndex = '10';
+  unmergeBtn.style.opacity = '0';
+  
+  row.appendChild(unmergeBtn);
+  
+  // Show unmerge button on hover
+  row.addEventListener('mouseenter', () => {
+    unmergeBtn.style.opacity = '1';
+  });
+  row.addEventListener('mouseleave', () => {
+    unmergeBtn.style.opacity = '0';
+  });
+  
+  unmergeBtn.addEventListener('click', (e: MouseEvent) => {
+    e.stopPropagation();
+    unmergeSections(row, container);
+    showToast('Sections unmerged', 'info');
+  });
+  
+  saveAllPreviews();
+  showToast(`${sections.length} sections merged`);
+}
+
+export function unmergeSections(row: HTMLElement, container: HTMLElement): void {
+  const sections = Array.from(row.querySelectorAll('.section')) as HTMLElement[];
+  
+  // Insert sections back into main container
+  sections.forEach(sec => {
+    sec.style.flex = '';
+    sec.style.borderRight = '';
+    sec.style.borderBottom = '1px solid rgba(0,0,0,0.07)';
+    row.after(sec);
+  });
+  
+  // Remove row container
+  row.remove();
+  
+  saveAllPreviews();
 }
 
 // ─── Update active preview visual ──────────────────────────────────
@@ -560,17 +875,23 @@ export function updateActivePreview(): void {
 
 // ─── Add group ─────────────────────────────────────────────────────
 export function addGroup(): void {
-  const name = prompt('Enter group name:');
-  if (!name || !name.trim()) return;
-  const trimmed = name.trim();
-  if (groups.includes(trimmed)) {
-    alert('Group already exists');
-    return;
-  }
-  groups.push(trimmed);
-  localStorage.setItem('previewGroups', JSON.stringify(groups));
-  updateGroupSelects();
-  renderGroups();
+  showCreateGroupModal((name) => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      showToast('Group name cannot be empty', 'error');
+      return;
+    }
+    if (groups.includes(trimmed)) {
+      showToast('Group already exists', 'error');
+      return;
+    }
+    groups.push(trimmed);
+    localStorage.setItem('previewGroups', JSON.stringify(groups));
+    updateGroupSelects();
+    renderGroups();
+    showToast(`Group "${trimmed}" created`);
+    hideCreateGroupModal();
+  });
 }
 
 // ─── Render groups ─────────────────────────────────────────────────
@@ -606,17 +927,22 @@ export function renderGroups(): void {
     const delBtn = item.querySelector('.group-delete');
     delBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (confirm(`Delete group "${groupName}"? Previews will be moved to "No Group".`)) {
-        groups = groups.filter(g => g !== groupName);
-        // Reset group selects
-        document.querySelectorAll('.preview-group-select').forEach(sel => {
-          const select = sel as HTMLSelectElement;
-          if (select.value === groupName) select.value = '';
-        });
-        localStorage.setItem('previewGroups', JSON.stringify(groups));
-        updateGroupSelects();
-        renderGroups();
-      }
+      showDeleteConfirmation(
+        `Delete group "${groupName}"? Previews will be moved to "No Group".`,
+        () => {
+          groups = groups.filter(g => g !== groupName);
+          // Reset group selects
+          document.querySelectorAll('.preview-group-select').forEach(sel => {
+            const select = sel as HTMLSelectElement;
+            if (select.value === groupName) select.value = '';
+          });
+          localStorage.setItem('previewGroups', JSON.stringify(groups));
+          updateGroupSelects();
+          renderGroups();
+          hideDeleteConfirmation();
+          showToast(`Group "${groupName}" deleted`, 'info');
+        }
+      );
     });
 
     container.appendChild(item);
@@ -662,20 +988,47 @@ export function openGroupModal(groupName: string): void {
     sectionsContainer.className = 'modal-preview-sections';
 
     if (content) {
-      const sections = content.querySelectorAll('.section');
-      sections.forEach(sec => {
-        const el = sec as HTMLElement;
-        const label = el.querySelector('.section-label')?.textContent || '';
-        const bg = el.style.background;
-        const labelColor = el.querySelector('.section-label') as HTMLElement;
-        const color = labelColor?.style.color || '#fff';
+      // Process both standalone sections and section rows
+      const children = Array.from(content.children);
+      
+      children.forEach(child => {
+        if (child.classList.contains('section-row')) {
+          // This is a merged row - display sections side by side
+          const rowDiv = document.createElement('div');
+          rowDiv.className = 'modal-section-row';
+          
+          const sections = child.querySelectorAll('.section');
+          sections.forEach(sec => {
+            const el = sec as HTMLElement;
+            const label = el.querySelector('.section-label')?.textContent || '';
+            const bg = el.style.background;
+            const labelColor = el.querySelector('.section-label') as HTMLElement;
+            const color = labelColor?.style.color || '#fff';
 
-        const sectionDiv = document.createElement('div');
-        sectionDiv.className = 'modal-section';
-        sectionDiv.style.background = bg;
-        sectionDiv.style.color = color;
-        sectionDiv.textContent = label;
-        sectionsContainer.appendChild(sectionDiv);
+            const sectionDiv = document.createElement('div');
+            sectionDiv.className = 'modal-section modal-section-merged';
+            sectionDiv.style.background = bg;
+            sectionDiv.style.color = color;
+            sectionDiv.textContent = label;
+            rowDiv.appendChild(sectionDiv);
+          });
+          
+          sectionsContainer.appendChild(rowDiv);
+        } else if (child.classList.contains('section')) {
+          // Standalone section
+          const el = child as HTMLElement;
+          const label = el.querySelector('.section-label')?.textContent || '';
+          const bg = el.style.background;
+          const labelColor = el.querySelector('.section-label') as HTMLElement;
+          const color = labelColor?.style.color || '#fff';
+
+          const sectionDiv = document.createElement('div');
+          sectionDiv.className = 'modal-section';
+          sectionDiv.style.background = bg;
+          sectionDiv.style.color = color;
+          sectionDiv.textContent = label;
+          sectionsContainer.appendChild(sectionDiv);
+        }
       });
     }
 
@@ -706,6 +1059,13 @@ export function init(): void {
   renderGroups();
   updateGroupSelects();
   updateActivePreview();
+
+  // Attach handlers to initial preview if it exists and wasn't loaded from storage
+  const hasStoredPreviews = localStorage.getItem('allPreviews');
+  if (!hasStoredPreviews) {
+    const initialPreview = document.querySelector('.preview[data-preview-id="1"]') as HTMLElement;
+    if (initialPreview) attachPreviewHandlers(initialPreview);
+  }
 
   // Wire up buttons
   document.getElementById('addBtn')?.addEventListener('click', () => {
@@ -745,6 +1105,44 @@ export function init(): void {
     }
   });
 
+  // Delete modal handlers
+  document.getElementById('deleteModalClose')?.addEventListener('click', hideDeleteConfirmation);
+  document.getElementById('deleteModalCancel')?.addEventListener('click', hideDeleteConfirmation);
+  document.getElementById('deleteModalConfirm')?.addEventListener('click', () => {
+    if (deleteCallback) {
+      deleteCallback();
+    }
+  });
+
+  document.getElementById('deleteModal')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) {
+      hideDeleteConfirmation();
+    }
+  });
+
+  // Create group modal handlers
+  document.getElementById('createGroupModalClose')?.addEventListener('click', hideCreateGroupModal);
+  document.getElementById('createGroupModalCancel')?.addEventListener('click', hideCreateGroupModal);
+  document.getElementById('createGroupModalConfirm')?.addEventListener('click', () => {
+    const input = document.getElementById('groupNameInput') as HTMLInputElement;
+    if (createGroupCallback && input) {
+      createGroupCallback(input.value);
+    }
+  });
+
+  document.getElementById('createGroupModal')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) {
+      hideCreateGroupModal();
+    }
+  });
+
+  // Allow Enter key to submit group name
+  document.getElementById('groupNameInput')?.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      document.getElementById('createGroupModalConfirm')?.click();
+    }
+  });
+
   // Set active preview on click
   document.addEventListener('click', (e: MouseEvent) => {
     const target = e.target as HTMLElement;
@@ -755,9 +1153,23 @@ export function init(): void {
     }
   });
 
-  // Attach handlers to initial preview (if not loaded from storage)
-  const initialPreview = document.querySelector('.preview[data-preview-id="1"]') as HTMLElement;
-  if (initialPreview) attachPreviewHandlers(initialPreview);
+  // Enable drop on preview-content areas
+  document.addEventListener('dragover', (e: DragEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('.preview-content')) {
+      e.preventDefault();
+    }
+  });
+
+  document.addEventListener('drop', (e: DragEvent) => {
+    const target = e.target as HTMLElement;
+    const previewContent = target.closest('.preview-content');
+    if (previewContent && dragged && !target.closest('.section')) {
+      e.preventDefault();
+      previewContent.appendChild(dragged);
+      saveAllPreviews();
+    }
+  });
 
   // Close color pickers on outside click
   document.addEventListener('click', (e: MouseEvent) => {
