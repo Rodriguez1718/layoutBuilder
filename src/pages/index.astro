@@ -17,6 +17,57 @@ import '../styles/layout-builder.css';
       <div class="sidebar-header">Groups</div>
       <button class="add-group-btn" id="addGroupBtn">+ Add Group</button>
       <div id="groupsList"></div>
+      
+      <div class="changelog">
+        <div class="changelog-header">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16">
+            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+          </svg>
+          Changelog
+        </div>
+        <div class="changelog-content">
+          <div class="changelog-version">
+            <div class="version-badge">v1.0</div>
+            <div class="version-title">Initial Release</div>
+          </div>
+          <ul class="changelog-list">
+            <li>Section management (add, edit, delete, copy/paste)</li>
+            <li>Drag & drop reordering with visual feedback</li>
+            <li>Color picker for sections</li>
+            <li>Resizable sections (top/bottom edges)</li>
+            <li>Multiple preview support</li>
+            <li>Preview grouping system</li>
+            <li>Group modal view</li>
+          </ul>
+
+          <div class="changelog-version">
+            <div class="version-badge">v1.1</div>
+            <div class="version-title">Merge & UI Improvements</div>
+          </div>
+          <ul class="changelog-list">
+            <li>Merge sections side-by-side</li>
+            <li>Unmerge sections back to stack</li>
+            <li>Merge mode with visual indicator</li>
+            <li>Active state for merge button</li>
+            <li>Custom confirmation modals</li>
+            <li>Custom create group modal</li>
+            <li>Toast notifications for all actions</li>
+            <li>Merged sections display in group view</li>
+          </ul>
+
+          <div class="changelog-version">
+            <div class="version-badge">v1.2</div>
+            <div class="version-title">Polish & Persistence</div>
+          </div>
+          <ul class="changelog-list">
+            <li>LocalStorage persistence for all data</li>
+            <li>Improved drag & drop (no jitter)</li>
+            <li>Smooth animations throughout</li>
+            <li>Better empty states</li>
+            <li>Keyboard shortcuts (Enter, Ctrl+V)</li>
+          </ul>
+        </div>
+      </div>
     </div>
 
     <div class="main-content">
